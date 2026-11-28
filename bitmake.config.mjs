@@ -1,4 +1,7 @@
 // RUN npx bitmake build
+import fs from "node:fs";
+import path from "node:path";
+import child_process from "node:child_process";
 
 const prefix = "/package";
 const destDir = "${binaryRoot}";
@@ -94,22 +97,28 @@ export default {
       CPPFLAGS: "-I" + destDir + prefix + "/include",
       LDFLAGS: "-L" + destDir + prefix + "/lib",
     },
-    postAction: {
-      action: "process",
-      command: "sh",
-      args: [
-        "-c",
-        [
-          "set -e",
-          "lib='" + destDir + prefix + "/lib'",
-          "include='" + destDir + prefix + "/include/breakpad'",
-          "rm -f \"$lib/libbreakpad_dump_syms.a\"",
-          "ar rcs \"$lib/libbreakpad_dump_syms.a\" src/common/tools_linux_dump_syms_dump_syms-*.o src/common/dwarf/tools_linux_dump_syms_dump_syms-*.o src/common/linux/tools_linux_dump_syms_dump_syms-*.o",
-          "cp src/third_party/libdisasm/libdisasm.a \"$lib/libdisasm.a\"",
-          "mkdir -p \"$include/google_breakpad/processor\"",
-          "cp ${bundle:breakpad.sourceDir}/src/google_breakpad/processor/*.h \"$include/google_breakpad/processor/\"",
-        ].join("\n"),
+    postArgs: {
+      dumpSymsLib: destDir + prefix + "/lib/libbreakpad_dump_syms.a",
+      libdisasmSrc: "${binaryDir}/src/third_party/libdisasm/libdisasm.a",
+      libdisasmDest: destDir + prefix + "/lib/libdisasm.a",
+      headersPattern: "${sourceDir}/src/google_breakpad/processor/*.h",
+      headersDir: destDir + prefix + "/include/breakpad/google_breakpad/processor",
+      objectsPatterns: [
+        "${binaryDir}/src/common/tools_linux_dump_syms_dump_syms-*.o",
+        "${binaryDir}/src/common/dwarf/tools_linux_dump_syms_dump_syms-*.o",
+        "${binaryDir}/src/common/linux/tools_linux_dump_syms_dump_syms-*.o",
       ],
+    },
+    async postAction({postArgs}) {
+      const objects = postArgs.objectsPatterns.flatMap(p => fs.globSync(p));
+      if (objects.length === 0)
+        throw new Error(`No dump_syms objects match ${postArgs.objectsPatterns.join(", ")}`);
+      await fs.promises.rm(postArgs.dumpSymsLib, { force: true });
+      child_process.execFileSync("ar", [ "rcs", postArgs.dumpSymsLib, ...objects ]);
+      await fs.promises.copyFile(postArgs.libdisasmSrc, postArgs.libdisasmDest);
+      await fs.promises.mkdir(postArgs.headersDir, { recursive: true });
+      for (const header of fs.globSync(postArgs.headersPattern))
+        await fs.promises.copyFile(header, path.join(postArgs.headersDir, path.basename(header)));
     },
     destDir,
   },
