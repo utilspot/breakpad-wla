@@ -1,4 +1,6 @@
 :root {
+  /* Height of the sticky app header; the sidebar is sized from it. */
+  --header-height: 60px;
   --bg: #f5f6f8;
   --surface: #ffffff;
   --surface-2: #f0f2f5;
@@ -133,6 +135,32 @@ button:hover:not(:disabled),
   width: 2.1rem;
   height: 2.1rem;
   padding: 0;
+}
+
+/* "Refresh" while the symbol files differ from the ones the shown result ran with. */
+.icon-button.attention {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  animation: attention-pulse 1.6s ease-in-out infinite;
+}
+
+/* A soft glow that swells and fades until the button is pressed. */
+@keyframes attention-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 0%, transparent);
+    opacity: 0.8;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-button.attention {
+    animation: none;
+  }
 }
 
 button[type='submit'] {
@@ -305,7 +333,7 @@ a:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 1.5rem;
-  min-height: 60px;
+  min-height: var(--header-height);
   padding: 0.5rem 24px;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
@@ -411,11 +439,14 @@ a:focus-visible {
 
 .sidebar {
   position: sticky;
-  top: 4.25rem;
+  /* Where it sits anyway (header, page padding, less the -3px margin), so it never jumps. */
+  top: calc(var(--header-height) + 1.25rem - 3px);
   display: flex;
   flex-direction: column;
-  /* The full window height even with few items, so the footer sits at the bottom. */
-  height: calc(100vh - 5.5rem);
+  /* The window height left below the header and the page padding (plus the 6px
+     the negative margins take back), so the footer sits at the bottom without
+     making the page itself scroll. */
+  height: calc(100vh - var(--header-height) - 2.5rem + 6px);
   min-height: 0;
   /* In a short window the whole sidebar scrolls instead of its parts overlapping. */
   overflow-y: auto;
@@ -469,9 +500,22 @@ a:focus-visible {
 
 /* An element taking dropped symbol files while files are dragged over it. */
 .drop-active {
+  position: relative;
   outline: 2px dashed var(--accent);
   outline-offset: 2px;
-  background: var(--accent-soft);
+}
+
+/* The tint is a translucent layer over the element, not its background, so
+   children with their own backgrounds (toolbar, code, tables) are tinted too.
+   It lets pointer events through, so the drop still reaches the element. */
+.drop-active::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  pointer-events: none;
 }
 
 .list-header input[type='search'] {
@@ -552,6 +596,68 @@ a:focus-visible {
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The Minidumps tab with no dumps yet: an info panel and a large drop panel
+   at the top, the copyright centered at the bottom of the window. */
+.empty-start {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+/* The page fills the window below the header exactly, so it never scrolls. */
+.app:has(.empty-start) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.app-main:has(> .empty-start) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+/* Starts at the top like the other tabs; takes the free height so the footer
+   stays at the bottom of the window. */
+.empty-start-body {
+  flex: 1;
+  width: 100%;
+}
+
+.empty-start-body p {
+  margin: 0 0 0.5rem;
+}
+
+.empty-start-body .dropzone {
+  margin: 1rem 0;
+}
+
+.empty-start-body p:last-child {
+  margin-bottom: 0;
+}
+
+.empty-start-body .error {
+  margin: 0.75rem 0 0;
+}
+
+.empty-start-body .dropzone label {
+  align-items: center;
+  gap: 0.5rem;
+  padding: 3.5rem 2rem;
+  text-align: center;
+}
+
+.empty-start-body .dropzone strong {
+  font-size: 1.2rem;
+}
+
+.empty-start-footer {
+  padding-top: 0.75rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  text-align: center;
 }
 
 .item-meta {

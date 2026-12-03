@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, runStackwalk } from '../api';
 import { addDumpSymbol, removeDumpSymbol, useDumpSymbols } from '../dumpSymbolStore';
 import { getMinidumpBlob } from '../minidumpStore';
-import { cacheStackwalk, getCachedStackwalk, type CachedStackwalk } from '../stackwalkCache';
+import { cacheStackwalk, getCachedStackwalk, symbolsSignature, type CachedStackwalk } from '../stackwalkCache';
 import { errorMessage, formatBytes, formatDate, saveBlob } from '../format';
 import type { Minidump, StackwalkOptions, ToolResult } from '../types';
 import SymbolList, { useFileDrop, useSymbolAdder } from './SymbolList';
@@ -81,8 +81,9 @@ function useStackwalk(minidump: Minidump, dump: Blob | null) {
     setUpload(0);
     setError(null);
     const runOptions: StackwalkOptions = { ...options, format: view === 'frames' ? 'machine' : 'human' };
+    const runSymbols = symbolsSignature(symbols);
     const keep = async (result: ToolResult) => {
-      const entry: CachedStackwalk = { minidumpId: minidump.id, options: runOptions, result, ran: Date.now() };
+      const entry: CachedStackwalk = { minidumpId: minidump.id, options: runOptions, result, ran: Date.now(), symbols: runSymbols };
       setCached(entry);
       try {
         await cacheStackwalk(entry);
@@ -110,7 +111,18 @@ function useStackwalk(minidump: Minidump, dump: Blob | null) {
     execute();
   });
 
-  return { view, setView, options, setOptions, cached, loading, error, busy, upload, symbols, symbolsError, execute };
+  // An entry cached by an older build does not say which symbols it ran with:
+  // the symbols present when it is first shown count as the ones it used.
+  const [assumedSymbols, setAssumedSymbols] = useState<string | null>(null);
+  const current = symbols === null ? null : symbolsSignature(symbols);
+  useEffect(() => {
+    if (cached && cached.symbols === undefined && current !== null && assumedSymbols === null) setAssumedSymbols(current);
+  }, [cached, current, assumedSymbols]);
+  // Symbols were added or removed since the shown result ran: running again would use them.
+  const applied = cached?.symbols ?? assumedSymbols;
+  const symbolsChanged = cached !== null && current !== null && applied !== null && current !== applied;
+
+  return { view, setView, options, setOptions, cached, loading, error, busy, upload, symbols, symbolsError, symbolsChanged, execute };
 }
 
 type Stackwalk = ReturnType<typeof useStackwalk>;
@@ -206,7 +218,13 @@ export default function MinidumpDetail({ minidump }: MinidumpDetailProps) {
   }, [minidump.id]);
 
   const walk = useStackwalk(minidump, dump);
-  const runLabel = walk.busy ? 'Running…' : walk.cached ? 'Run again' : 'Run';
+  const runLabel = walk.busy
+    ? 'Running…'
+    : walk.symbolsChanged
+      ? 'Refresh: the symbol files changed since the last run'
+      : walk.cached
+        ? 'Refresh'
+        : 'Run';
 
   return (
     <article className="detail">
@@ -220,7 +238,7 @@ export default function MinidumpDetail({ minidump }: MinidumpDetailProps) {
           </button>
           <button
             type="button"
-            className="icon-button"
+            className={`icon-button${walk.symbolsChanged && !walk.busy ? ' attention' : ''}`}
             onClick={walk.execute}
             disabled={!dump || walk.busy || walk.symbols === null}
             title={runLabel}
