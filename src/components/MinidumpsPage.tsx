@@ -26,6 +26,17 @@ function writeLastOpened(id: string): void {
   }
 }
 
+function Copyright({ className }: { className: string }) {
+  return (
+    <footer className={className}>
+      Copyright © 2026 · MIT ·{' '}
+      <a href={homepage} target="_blank" rel="noreferrer">
+        GitHub
+      </a>
+    </footer>
+  );
+}
+
 export default function MinidumpsPage({ selectedId }: { selectedId?: string }) {
   const [minidumps, setMinidumps] = useState<Minidump[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -92,6 +103,40 @@ export default function MinidumpsPage({ selectedId }: { selectedId?: string }) {
     if (last && minidumps.some((item) => item.id === last)) navigate({ page: 'minidumps', id: last }, { replace: true });
   }, [selectedId, minidumps]);
 
+  // No dumps at all: one centered drop panel instead of the empty sidebar and placeholder.
+  if (minidumps?.length === 0) {
+    return (
+      <div className="empty-start">
+        <div className="page-body empty-start-body">
+          <section className="panel">
+            <h2>Minidumps</h2>
+            <p className="muted">
+              Open a Breakpad minidump (<code>.dmp</code>) to see its stack trace, walked by <code>minidump_stackwalk</code>.
+              Minidumps stay in this browser: each tool run sends the dump to the server, which deletes its copy as soon
+              as the run ends.
+            </p>
+            <DropZone
+              label="Open minidumps"
+              hint="Kept in this browser only. The server gets a copy just while a tool runs on it."
+              accept=".dmp,application/octet-stream"
+              multiple
+              onFiles={open}
+            />
+            {addError ? <p className="error">{addError}</p> : null}
+            {loadError ? <p className="error">{loadError}</p> : null}
+            <p className="muted">
+              Each minidump has its own list of symbol files, sent along with it on every stack walk. Add Breakpad{' '}
+              <code>.sym</code> files, or ELF files to run through <code>dump_syms</code>; drop them anywhere on an open
+              minidump. To make symbol files without a dump, use the <a href={hrefFor({ page: 'dumpsyms' })}>DumpSyms</a>{' '}
+              tab; for Android microdumps from logcat, use the <a href={hrefFor({ page: 'microdump' })}>Microdump</a> tab.
+            </p>
+          </section>
+        </div>
+        <Copyright className="empty-start-footer" />
+      </div>
+    );
+  }
+
   return (
     <div className="split">
       <aside className="sidebar">
@@ -140,12 +185,7 @@ export default function MinidumpsPage({ selectedId }: { selectedId?: string }) {
           ))}
         </ul>
 
-        <footer className="sidebar-footer">
-          Copyright © 2026 · MIT ·{' '}
-          <a href={homepage} target="_blank" rel="noreferrer">
-            GitHub
-          </a>
-        </footer>
+        <Copyright className="sidebar-footer" />
       </aside>
 
       <section className="main">

@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import child_process from "node:child_process";
+import bitmake from "bitmake";
 
 const prefix = "/package";
 const destDir = "${binaryRoot}";
@@ -109,17 +110,19 @@ export default {
         "${binaryDir}/src/common/linux/tools_linux_dump_syms_dump_syms-*.o",
       ],
     },
-    async postAction({postArgs}) {
-      const objects = postArgs.objectsPatterns.flatMap(p => fs.globSync(p));
-      if (objects.length === 0)
-        throw new Error(`No dump_syms objects match ${postArgs.objectsPatterns.join(", ")}`);
-      await fs.promises.rm(postArgs.dumpSymsLib, { force: true });
-      child_process.execFileSync("ar", [ "rcs", postArgs.dumpSymsLib, ...objects ]);
-      await fs.promises.copyFile(postArgs.libdisasmSrc, postArgs.libdisasmDest);
-      await fs.promises.mkdir(postArgs.headersDir, { recursive: true });
-      for (const header of fs.globSync(postArgs.headersPattern))
-        await fs.promises.copyFile(header, path.join(postArgs.headersDir, path.basename(header)));
-    },
+  async postAction({postArgs}) {
+    const objects = [];
+    for await (const file of bitmake.fs.glob(postArgs.objectsPatterns))
+      objects.push(file);
+    if (objects.length === 0)
+      throw new Error(`No dump_syms objects match ${postArgs.objectsPatterns.join(", ")}`);
+    await fs.promises.rm(postArgs.dumpSymsLib, { force: true });
+    child_process.execFileSync("ar", [ "rcs", postArgs.dumpSymsLib, ...objects ]);
+    await fs.promises.copyFile(postArgs.libdisasmSrc, postArgs.libdisasmDest);
+    await fs.promises.mkdir(postArgs.headersDir, { recursive: true })
+    for await (const header of bitmake.fs.glob(postArgs.headersPattern))
+      await fs.promises.copyFile(header, path.join(postArgs.headersDir, path.basename(header)));
+  },
     destDir,
   },
   "bundle:libnetq": {
